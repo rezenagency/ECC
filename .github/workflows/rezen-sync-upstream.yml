@@ -1,0 +1,40 @@
+name: Sync ECC upstream
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rezen-sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'rezenagency/ECC'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: rezenagency/ECC
+    steps:
+      - name: Merge upstream main without overwriting fork changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream_sha=$(gh api repos/affaan-m/ECC/commits/main --jq .sha)
+          gh api --method POST repos/rezenagency/ECC/merge-upstream -f branch=main
+          merge_base=$(gh api "repos/rezenagency/ECC/compare/${upstream_sha}...main" --jq .merge_base_commit.sha)
+          if [[ "$merge_base" != "$upstream_sha" ]]; then
+            echo '::error::Upstream main is not fully included in the fork. Manual review required.'
+            exit 1
+          fi
+          {
+            echo '### ECC upstream synchronized'
+            echo "Source: affaan-m/ECC main at ${upstream_sha}"
+            echo 'Destination: rezenagency/ECC main'
+            echo 'Existing fork commits preserved; conflicts stop the run.'
+          } >> "$GITHUB_STEP_SUMMARY"
